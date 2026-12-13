@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VR.com</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: 'Inter', system-ui, -apple-system, sans-serif; touch-action: none; }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+    .glass { background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.14); }
+    #joystick-zone { position: relative; width: 120px; height: 120px; border-radius: 9999px; background: rgba(15, 23, 42, 0.55); border: 2px solid rgba(255, 255, 255, 0.25); touch-action: none; }
+    #joystick-knob { position: absolute; width: 52px; height: 52px; border-radius: 9999px; background: rgba(56, 189, 248, 0.85); border: 2px solid #ffffff; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
+    @media (max-width: 640px) {
+      #joystick-zone { width: 104px; height: 104px; }
+      #joystick-knob { width: 44px; height: 44px; }
+    }
+  </style>
+</head>
+<body class="text-white">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Main Menu Overlay -->
+  <div id="main-menu" class="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-8 bg-slate-950/60 backdrop-blur-md">
+    <div class="w-full max-w-4xl glass rounded-3xl p-6 sm:p-10 shadow-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-8">
+      <!-- Left: Game Name VR.com -->
+      <div class="flex flex-col justify-center gap-3 sm:max-w-sm">
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-semibold">
+          <span>🥽</span><span>3D VR &amp; Karakter Dünyası</span>
+        </div>
+        <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white">
+          VR<span class="text-cyan-400">.com</span>
+        </h1>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          VR gözlüklü dev veya blok karakter ol, arkadaşlarınla oyna.
+        </p>
+        <div class="text-xs text-slate-400 font-medium">
+          Seçili Platform: <span id="menu-platform-label" class="text-cyan-300 font-bold">Bilgisayar</span>
+        </div>
+      </div>
+
+      <!-- Right: Oyna & Ayarlar Buttons + Settings Subpanel -->
+      <div class="flex flex-col gap-3 w-full sm:w-72">
+        <button id="btn-play" class="w-full py-3.5 px-6 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-lg shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+          <span>▶</span><span>Tek Kişilik Oyna</span>
+        </button>
+        <button id="btn-multiplayer" class="w-full py-3 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+          <span>🌐</span><span>Çok Oyunculu (Oda)</span>
+        </button>
+        <button id="btn-settings" class="w-full py-3 px-6 rounded-2xl glass hover:bg-slate-800/90 text-white font-bold text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+          <span>⚙️</span><span>Ayarlar</span>
+        </button>
+
+        <!-- Multiplayer Room Panel (Oda Kodu Sistemi) -->
+        <div id="mp-panel" class="hidden mt-1 p-4 rounded-2xl bg-slate-900/95 border border-emerald-400/30 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Oda Sistemi</span>
+            <button id="btn-close-mp" class="text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded">✕</button>
+          </div>
+          <input id="mp-name" type="text" maxlength="16" placeholder="Oyuncu Adın (örn. Arda)" value="Oyuncu" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400" />
+          <button id="btn-create-room" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs active:scale-95 transition">
+            ➕ Oda Oluştur (Kod Al)
+          </button>
+          <div class="flex gap-2">
+            <input id="mp-room-code" type="text" maxlength="10" placeholder="Oda Kodu Gir" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-white/10 text-xs text-white uppercase tracking-widest font-bold focus:outline-none focus:border-cyan-400" />
+            <button id="btn-join-room" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs active:scale-95 transition">Katıl</button>
+          </div>
+          <div id="mp-status" class="text-[11px] text-slate-300 text-center">Oda oluştur veya arkadaşının kodunu gir</div>
+        </div>
+
+        <!-- Settings Panel (Hidden until Ayarlar is clicked) -->
+        <div id="settings-panel" class="hidden mt-1 p-4 rounded-2xl bg-slate-900/90 border border-white/15 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Platform Seçimi</span>
+            <button id="btn-close-settings" class="text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-plat-pc" class="py-2.5 px-3 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 active:scale-95 transition flex items-center justify-center gap-1.5">
+              <span>💻</span><span>Bilgisayar</span>
+            </button>
+            <button id="btn-plat-mobile" class="py-2.5 px-3 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5">
+              <span>📱</span><span>Mobil</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-white/10">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">VR Botu</span>
+            <button id="btn-bot-toggle" class="px-3.5 py-1.5 rounded-xl font-bold text-xs bg-emerald-500 text-slate-950 active:scale-95 transition">
+              🤖 Açık
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div class="fixed top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none z-20">
+    <!-- Left: Role Button & Role Menu -->
+    <div class="flex flex-col gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <button id="btn-rol" class="glass px-4 py-2 rounded-xl font-bold text-sm sm:text-base flex items-center gap-2 hover:bg-slate-800/90 active:scale-95 transition shadow-lg">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+          <span>Rol: <span id="rol-label" class="text-cyan-300">VR</span></span>
+          <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+
+        <button id="btn-cam" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="Kamera açısını değiştir">
+          Kamera: <span id="cam-label" class="text-amber-300">1. Şahıs</span>
+        </button>
+
+        <button id="btn-mute" class="glass p-2 rounded-xl hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="Sesi Aç/Kapat" aria-label="Sesi Aç veya Kapat">
+          <span id="mute-icon" class="text-sm font-bold px-1">🔊</span>
+        </button>
+
+        <button id="btn-reset-map" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="Haritayı Yenile (R)">
+          🔄 Yenile (R)
+        </button>
+
+        <button id="btn-open-menu" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="Ana Menü">
+          🏠 Menü
+        </button>
+
+        <div id="room-badge" class="hidden glass px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 shadow-lg flex items-center gap-2">
+          <span>🌐 Oda: <span id="room-code-label" class="text-white tracking-wider">-</span> (<span id="room-count-label">1</span>)</span>
+          <button id="btn-copy-code" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-200 text-[11px] transition">Kopyala</button>
+        </div>
+      </div>
+
+      <!-- Role Dropdown -->
+      <div id="rol-menu" class="hidden glass p-2 rounded-2xl flex gap-2 shadow-2xl">
+        <button id="btn-select-vr" class="flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 hover:bg-cyan-400 active:scale-95 transition flex items-center justify-center gap-1.5">
+          <span>🥽</span><span>VR</span>
+        </button>
+        <button id="btn-select-char" class="flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5">
+          <span>🧱</span><span>Karakter</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Status, VR Size Slider, Wave & Hand Mode Indicator -->
+    <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <button id="btn-cursor-toggle" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="İmleci Serbest Bırak / Kilitle (V)">
+          🖱️ İmleç (V)
+        </button>
+        <button id="btn-wave" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-slate-800/90 active:scale-95 transition shadow-lg" title="El Salla (1)">
+          👋 El Salla (1)
+        </button>
+        <div id="hand-status-badge" class="glass px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg">
+          <span id="hand-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+          <span id="hand-status-text">El Kontrolü (F): KAPALI</span>
+        </div>
+      </div>
+      <div id="vr-size-control" class="glass px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 shadow-lg">
+        <span>📏 Boyut:</span>
+        <input id="vr-size-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.0" class="w-24 accent-cyan-400 cursor-pointer" />
+        <span id="vr-size-label" class="text-cyan-300 font-bold w-8 text-right">1.0x</span>
+      </div>
+      <div id="grab-status-badge" class="hidden glass px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-300 shadow-lg">
+        Tutulan: <span id="grab-target-name">-</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Mode HP & Inventory Hotbar -->
+  <div id="char-hud" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-auto">
+    <div class="glass px-4 py-1.5 rounded-xl flex items-center gap-2.5 shadow-lg">
+      <span class="text-xs font-bold text-rose-300">❤️ Can:</span>
+      <div class="w-32 h-2.5 bg-slate-800 rounded-full overflow-hidden">
+        <div id="char-hp-bar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 100%"></div>
+      </div>
+      <span id="char-hp-text" class="text-xs font-bold text-white">100</span>
+    </div>
+    <div class="glass p-1.5 rounded-2xl flex items-center gap-2 shadow-xl">
+      <button id="btn-inv-stone" class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 active:scale-95 transition">
+        <span>🪨</span><span>Taş At (Tık)</span>
+      </button>
+      <button id="btn-char-crouch" class="px-3 py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm active:scale-95 transition">
+        🧎 Eğil (C)
+      </button>
+      <button id="btn-char-slide" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm active:scale-95 transition">
+        💨 Kay (E)
+      </button>
+    </div>
+  </div>
+
+  <!-- Center Crosshair (when Hand Control is active in VR mode) -->
+  <div id="crosshair" class="fixed inset-0 pointer-events-none flex items-center justify-center z-10 opacity-60">
+    <div class="w-2 h-2 rounded-full bg-white/80 ring-2 ring-slate-900/50"></div>
+  </div>
+
+  <!-- Bottom Controls: Virtual Joystick (Left) + Action Buttons (Right) + Help Bar -->
+  <div class="fixed bottom-3 left-3 right-3 flex items-end justify-between pointer-events-none z-20">
+    <!-- Mobile / Touch Joystick -->
+    <div id="mobile-joystick-wrap" class="pointer-events-auto flex flex-col items-center gap-1.5">
+      <div id="joystick-zone" aria-label="Hareket Joistiği">
+        <div id="joystick-knob"></div>
+      </div>
+      <span class="text-[11px] text-slate-300/85 glass px-2 py-0.5 rounded-md hidden sm:inline">WASD / Joistik</span>
+    </div>
+
+    <!-- Center Quick Guide (Desktop) -->
+    <div id="desktop-guide" class="hidden md:flex glass px-3 py-2 rounded-2xl text-[11px] text-slate-200 items-center gap-2.5 shadow-lg">
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">WASD</kbd> Git</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">Shift</kbd> Koş / Alçal</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">C / E</kbd> Eğil / Kay</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">F</kbd> El (<kbd class="px-1 py-0.5 bg-slate-700 rounded font-mono">←↑↓→</kbd> Bak)</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">V</kbd> İmleç</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">1</kbd> El Salla</span>
+      <span>•</span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded font-mono">R</kbd> Yenile</span>
+    </div>
+
+    <!-- Right: Action Buttons (great for both Mobile & Mouse) -->
+    <div id="mobile-actions-wrap" class="pointer-events-auto flex flex-col items-end gap-2">
+      <div id="vr-hand-buttons" class="flex items-center gap-2">
+        <button id="btn-hand-mode" class="glass px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm hover:bg-slate-800/90 active:scale-95 transition shadow-lg">
+          ✋ El Kontrolü (F)
+        </button>
+        <button id="btn-grab" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95 transition shadow-lg">
+          ✊ Tut / Bırak
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-hand-down" class="glass px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800/90 active:scale-95 transition" title="Eli indir (Q)">El ▼</button>
+        <button id="btn-hand-up" class="glass px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-800/90 active:scale-95 transition" title="Eli kaldır (E)">El ▲</button>
+        <button id="btn-descend" class="glass px-3 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-slate-800/90 active:scale-95 transition">⬇️ Alçal</button>
+        <button id="btn-jump" class="glass px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold hover:bg-slate-800/90 active:scale-95 transition">⬆️ Yüksel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 glass px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-cyan-200 opacity-0 pointer-events-none transition-opacity duration-300 z-30 shadow-xl"></div>
+
+  <script>
+    // =========================================================
+    // 1. WEB AUDIO SYNTHESIZER (No external audio files)
+    // =========================================================
+    const AudioFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      play(freq, duration, type = 'sine', gainVal = 0.12, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      roleSwitch() { this.play(440, 0.14, 'triangle', 0.14, 660); },
+      handToggle(on) { this.play(on ? 520 : 340, 0.1, 'sine', 0.12, on ? 720 : 240); },
+      grab() { this.play(260, 0.12, 'square', 0.08, 480); },
+      release() { this.play(420, 0.14, 'sine', 0.1, 210); },
+      jump() { this.play(280, 0.15, 'triangle', 0.1, 520); }
+    };
+
+    // =========================================================
+    // 2. GAME STATE
+    // =========================================================
+    const state = {
+      inMenu: true,
+      platform: (window.innerWidth < 768) ? 'mobile' : 'pc', // 'pc' | 'mobile'
+      role: 'vr', // 'vr' | 'char'
+      thirdPersonInVR: false,
+      handControl: false, // toggled by F
+      handClosed: false,
+      vrScale: 1.0,
+      waveTimer: 0,
+      cursorFree: false,
+      charHP: 100,
+      charKnockdown: 0,
+      charCrouch: false,
+      charSlideTimer: 0,
+      charSlideDir: new THREE.Vector3(),
+      vrHeadFlash: 0,
+      botEnabled: true,
+      grabbedNPC: null,
+      grabbedProp: null,
+      grabbedHousePiece: null,
+      yaw: 0,
+      pitch: -0.15,
+      keys: {},
+      joy: { x: 0, y: 0, active: false },
+      rightHandTarget: { x: 1.5, y: 2.2, z: -2.4 }, // local offset from VR player
+      lastRightHandWorld: new THREE.Vector3(),
+      rightHandVelocity: new THREE.Vector3(),
+      vrPos: new THREE.Vector3(0, 0, 6),
+      charPos: new THREE.Vector3(-4, 0, 4),
+      charVelY: 0,
+      charOnGround: true,
+      isDraggingLook: false,
+      hasPointerInit: false,
+      lastPointer: { x: 0, y: 0 },
+      ascendHeld: false,
+      descendHeld: false
+    };
+
+    // =========================================================
+    // 3. THREE.JS SCENE SETUP
+    // =========================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.Fog(0x7dd3fc, 45, 160);
+
+    const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 150);
+
+    function handleResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', handleResize);
+    handleResize();
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.75);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(16, 28, 14);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 75;
+    const d = 24;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Arena Floor (Roblox-style checkerboard baseplate)
+    function createCheckerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillRect(128, 128, 128, 128);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(0, 0, 128, 128);
+      ctx.strokeRect(128, 128, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(36, 36);
+      return tex;
+    }
+
+    const floorGeo = new THREE.PlaneGeometry(180, 180);
+    const floorMat = new THREE.MeshStandardMaterial({ map: createCheckerTexture(), roughness: 0.85 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Colorful Playground Blocks
+    const blockColors = [0xf43f5e, 0x3b82f6, 0xf59e0b, 0xa855f7, 0x06b6d4];
+    const blockPositions = [
+      [-10, 1, -8, 3, 2, 3],
+      [11, 1.5, -7, 4, 3, 2.5],
+      [-12, 0.75, 8, 2.5, 1.5, 2.5],
+      [9, 1, 9, 3, 2, 3],
+      [0, 0.5, -14, 8, 1, 3]
+    ];
+    blockPositions.forEach(([x, y, z, w, h, dep], i) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, dep),
+        new THREE.MeshStandardMaterial({ color: blockColors[i % blockColors.length], roughness: 0.5 })
+      );
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      scene.add(m);
+    });
+
+    // Destructible 3D Houses on the Map
+    const housePieces = [];
+    const houseConfigs = [
+      { x: -16, z: -16, rotY: Math.PI * 0.18 },
+      { x: 28, z: 22, rotY: -Math.PI * 0.75 }
+    ];
+
+    function buildHouses() {
+      // Remove existing pieces if resetting
+      while (housePieces.length > 0) {
+        const p = housePieces.pop();
+        scene.remove(p.mesh);
+      }
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x1d4ed8, emissiveIntensity: 0.15, roughness: 0.2 });
+      const rugMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.9 });
+
+      houseConfigs.forEach(({ x, z, rotY }) => {
+        const parts = [
+          { name: 'Zemin', geo: [10, 0.4, 9], mat: trimMat, pos: [0, 0.2, 0], rot: [0, 0, 0], fixed: true },
+          { name: 'Basamak', geo: [3.2, 0.25, 1.4], mat: trimMat, pos: [0, 0.125, 5.1], rot: [0, 0, 0], fixed: true },
+          { name: 'Arka Duvar', geo: [9.6, 5.2, 0.45], mat: wallMat, pos: [0, 3.0, -4.1], rot: [0, 0, 0], solid: true },
+          { name: 'Sol Duvar', geo: [0.45, 5.2, 8.6], mat: wallMat, pos: [-4.58, 3.0, 0], rot: [0, 0, 0], solid: true },
+          { name: 'Sağ Duvar', geo: [0.45, 5.2, 8.6], mat: wallMat, pos: [4.58, 3.0, 0], rot: [0, 0, 0], solid: true },
+          { name: 'Ön Sol Duvar', geo: [3.3, 5.2, 0.45], mat: wallMat, pos: [-3.15, 3.0, 4.1], rot: [0, 0, 0], solid: true },
+          { name: 'Ön Sağ Duvar', geo: [3.3, 5.2, 0.45], mat: wallMat, pos: [3.15, 3.0, 4.1], rot: [0, 0, 0], solid: true },
+          { name: 'Kapı Üstü', geo: [3.0, 1.5, 0.45], mat: wallMat, pos: [0, 4.85, 4.1], rot: [0, 0, 0] },
+          { name: 'Pencere', geo: [1.6, 1.4, 0.55], mat: glassMat, pos: [-3.15, 3.3, 4.1], rot: [0, 0, 0] },
+          { name: 'Pencere', geo: [1.6, 1.4, 0.55], mat: glassMat, pos: [3.15, 3.3, 4.1], rot: [0, 0, 0] },
+          { name: 'Yan Pencere', geo: [0.55, 1.5, 2.2], mat: glassMat, pos: [-4.58, 3.3, 0], rot: [0, 0, 0] },
+          { name: 'Yan Pencere', geo: [0.55, 1.5, 2.2], mat: glassMat, pos: [4.58, 3.3, 0], rot: [0, 0, 0] },
+          { name: 'Sol Çatı', geo: [6.4, 0.4, 10.2], mat: roofMat, pos: [-2.6, 6.7, 0], rot: [0, 0, 0.48] },
+          { name: 'Sağ Çatı', geo: [6.4, 0.4, 10.2], mat: roofMat, pos: [2.6, 6.7, 0], rot: [0, 0, -0.48] },
+          { name: 'Baca', geo: [1.1, 2.4, 1.1], mat: trimMat, pos: [2.8, 7.2, -2.0], rot: [0, 0, 0] },
+          { name: 'Halı', geo: [4.2, 0.06, 3.2], mat: rugMat, pos: [0, 0.43, 0], rot: [0, 0, 0], fixed: true },
+          { name: 'Masa', geo: [2.2, 0.18, 1.4], mat: trimMat, pos: [0, 1.35, -1.6], rot: [0, 0, 0], solid: true }
+        ];
+
+        const cosR = Math.cos(rotY);
+        const sinR = Math.sin(rotY);
+
+        parts.forEach((pt) => {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(...pt.geo), pt.mat);
+          const wx = x + pt.pos[0] * cosR + pt.pos[2] * sinR;
+          const wz = z - pt.pos[0] * sinR + pt.pos[2] * cosR;
+          mesh.position.set(wx, pt.pos[1], wz);
+          mesh.rotation.set(pt.rot[0], rotY + pt.rot[1], pt.rot[2]);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          scene.add(mesh);
+
+          housePieces.push({
+            name: pt.name,
+            mesh,
+            fixed: !!pt.fixed,
+            solid: !!pt.solid,
+            broken: false,
+            grabbed: false,
+            rotY,
+            halfW: pt.geo[0] * 0.5,
+            halfD: pt.geo[2] * 0.5,
+            halfH: pt.geo[1] * 0.5,
+            vel: new THREE.Vector3(),
+            angVel: new THREE.Vector3()
+          });
+        });
+      });
+    }
+    buildHouses();
+
+    // Treehouse (Ağaç Ev) on the Map
+    function createTreehouse(x, z) {
+      const th = new THREE.Group();
+      th.position.set(x, 0, z);
+
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.85 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 });
+
+      // Giant Tree Trunk & Canopy
+      const trunk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 11, 2.6), barkMat);
+      trunk.position.set(0, 5.5, 0);
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      th.add(trunk);
+
+      const canopy1 = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 10), leafMat);
+      canopy1.position.set(0, 11.5, 0);
+      canopy1.castShadow = true;
+      const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(7, 2.6, 7), leafMat);
+      canopy2.position.set(0, 13.8, 0);
+      canopy2.castShadow = true;
+      th.add(canopy1, canopy2);
+
+      // Wooden Platform & Cabin on Branches
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.4, 6.8), woodMat);
+      deck.position.set(0, 6.8, 0);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      th.add(deck);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.0, 4.4), woodMat);
+      cabin.position.set(0, 8.5, -0.4);
+      cabin.castShadow = true;
+      th.add(cabin);
+
+      const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.6, 5.2), roofMat);
+      cabinRoof.position.set(0, 10.3, -0.4);
+      cabinRoof.castShadow = true;
+      th.add(cabinRoof);
+
+      // Ladder
+      const ladder = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.0, 0.25), woodMat);
+      ladder.position.set(0, 3.5, 3.5);
+      ladder.rotation.x = -0.15;
+      ladder.castShadow = true;
+      th.add(ladder);
+
+      scene.add(th);
+    }
+    createTreehouse(24, -18);
+
+    // Park Fountain in Plaza
+    const fountainBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.4, 3.8, 0.7, 16),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 })
+    );
+    fountainBase.position.set(0, 0.35, -24);
+    fountainBase.castShadow = true;
+    fountainBase.receiveShadow = true;
+    const fountainWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.9, 2.9, 0.75, 16),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.2, roughness: 0.15 })
+    );
+    fountainWater.position.set(0, 0.4, -24);
+    scene.add(fountainBase, fountainWater);
+
+    // Stone Walkways & Plaza
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
+    const mainRoad = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.08, 70), pathMat);
+    mainRoad.position.set(0, 0.04, -5);
+    mainRoad.receiveShadow = true;
+    const crossRoad = new THREE.Mesh(new THREE.BoxGeometry(70, 0.08, 5.5), pathMat);
+    crossRoad.position.set(0, 0.04, -14);
+    crossRoad.receiveShadow = true;
+    scene.add(mainRoad, crossRoad);
+
+    // Park Benches & Street Lamps around Fountain
+    const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+    const lampGlowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.5 });
+    [[-6.5, -24, Math.PI / 2], [6.5, -24, -Math.PI / 2], [0, -30.5, 0]].forEach(([bx, bz, bry]) => {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 1.0), benchMat);
+      bench.position.set(bx, 0.35, bz);
+      bench.rotation.y = bry;
+      bench.castShadow = true;
+      scene.add(bench);
+    });
+    [[-5.5, -18], [5.5, -18], [-5.5, -30], [5.5, -30]].forEach(([lx, lz]) => {
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.2, 0.28), lampPoleMat);
+      pole.position.set(lx, 2.6, lz);
+      pole.castShadow = true;
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), lampGlowMat);
+      bulb.position.set(lx, 5.4, lz);
+      scene.add(pole, bulb);
+    });
+
+    // Playground Slide
+    const slideRamp = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.25, 6.8),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 })
+    );
+    slideRamp.position.set(-22, 1.8, 4);
+    slideRamp.rotation.x = 0.45;
+    slideRamp.castShadow = true;
+    const slideTower = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 3.6, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 })
+    );
+    slideTower.position.set(-22, 1.8, 0.5);
+    slideTower.castShadow = true;
+    scene.add(slideRamp, slideTower);
+
+    // Extra Trees / Pillars across the larger map
+    const treePositions = [[-32, 10], [-28, -32], [22, -26], [36, -6], [-12, 30], [10, 36]];
+    treePositions.forEach(([tx, tz]) => {
+      const trunk = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 4.2, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
+      );
+      trunk.position.set(tx, 2.1, tz);
+      trunk.castShadow = true;
+      const leaves = new THREE.Mesh(
+        new THREE.BoxGeometry(3.8, 3.4, 3.8),
+        new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 })
+      );
+      leaves.position.set(tx, 5.4, tz);
+      leaves.castShadow = true;
+      scene.add(trunk, leaves);
+    });
+
+    // Grabbable Props (Eşyalar)
+    const grabbableProps = [];
+    function addProp(name, geo, color, x, z, halfH) {
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
+      mesh.position.set(x, halfH, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      grabbableProps.push({
+        name,
+        startX: x,
+        startZ: z,
+        mesh,
+        halfH,
+        vel: new THREE.Vector3(),
+        grabbed: false
+      });
+    }
+    addProp('Kırmızı Kutu', new THREE.BoxGeometry(1.2, 1.2, 1.2), 0xef4444, -3, 1, 0.6);
+    addProp('Sarı Küp', new THREE.BoxGeometry(1.1, 1.1, 1.1), 0xeab308, 2.5, 1.5, 0.55);
+    addProp('Mavi Top', new THREE.SphereGeometry(0.75, 16, 16), 0x3b82f6, 0.5, -1.5, 0.75);
+    addProp('Turuncu Top', new THREE.SphereGeometry(0.85, 16, 16), 0xf97316, -5, -4, 0.85);
+    addProp('Mor Sandık', new THREE.BoxGeometry(1.6, 1.0, 1.1), 0xa855f7, 6, -3, 0.5);
+    addProp('Yeşil Koni', new THREE.ConeGeometry(0.7, 1.5, 12), 0x10b981, -7, 4, 0.75);
+
+    // =========================================================
+    // 4. VR PLAYER MODEL (Head with VR Headset + Floating Hands ONLY)
+    // =========================================================
+    const vrGroup = new THREE.Group();
+    scene.add(vrGroup);
+
+    // VR Head (floating head with VR goggles, no body)
+    const vrHeadGroup = new THREE.Group();
+    vrHeadGroup.position.set(0, 4.4, 0);
+    vrGroup.add(vrHeadGroup);
+
+    const headMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 1.5, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.45 })
+    );
+    headMesh.castShadow = true;
+    vrHeadGroup.add(headMesh);
+
+    // VR Headset (Visor + Strap + Glowing LED)
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.62, 0.65, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 })
+    );
+    visor.position.set(0, 0.12, -0.68);
+    visor.castShadow = true;
+    vrHeadGroup.add(visor);
+
+    const visorGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.14, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.4 })
+    );
+    visorGlow.position.set(0, 0.12, -1.04);
+    vrHeadGroup.add(visorGlow);
+
+    const strap = new THREE.Mesh(
+      new THREE.BoxGeometry(1.62, 0.24, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+    );
+    strap.position.set(0, 0.12, 0.02);
+    vrHeadGroup.add(strap);
+
+    // Floating VR Hand Builder (Palm + Fingers that curl when closed)
+    function createVRHand(isRight) {
+      const hand = new THREE.Group();
+      const palmMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 });
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.85), palmMat);
+      palm.castShadow = true;
+      hand.add(palm);
+
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.78, 0.26), gloveMat);
+      cuff.position.set(0, 0, 0.45);
+      cuff.castShadow = true;
+      hand.add(cuff);
+
+      const fingers = [];
+      for (let i = 0; i < 4; i++) {
+        const pivot = new THREE.Group();
+        pivot.position.set((i - 1.5) * 0.17, 0.18, -0.42);
+        const fingerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.48), palmMat);
+        fingerMesh.position.set(0, 0, -0.22);
+        fingerMesh.castShadow = true;
+        pivot.add(fingerMesh);
+        hand.add(pivot);
+        fingers.push(pivot);
+      }
+
+      const thumbPivot = new THREE.Group();
+      thumbPivot.position.set(isRight ? -0.38 : 0.38, -0.05, -0.15);
+      const thumbMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.38), palmMat);
+      thumbMesh.position.set(0, 0, -0.18);
+      thumbMesh.castShadow = true;
+      thumbPivot.add(thumbMesh);
+      hand.add(thumbPivot);
+
+      hand.userData = { fingers, thumbPivot, palmMat, closedAmount: 0 };
+      return hand;
+    }
+
+    const leftHand = createVRHand(false);
+    leftHand.position.set(-1.5, 2.4, -2.1);
+    vrGroup.add(leftHand);
+
+    const rightHand = createVRHand(true);
+    rightHand.position.set(1.5, 2.2, -2.4);
+    vrGroup.add(rightHand);
+
+    // =========================================================
+    // 4B. AUTONOMOUS VR BOT (Attacks Noobs on its own)
+    // =========================================================
+    const vrBotGroup = new THREE.Group();
+    vrBotGroup.position.set(-22, 0, 16);
+    scene.add(vrBotGroup);
+
+    const botHeadGroup = new THREE.Group();
+    botHeadGroup.position.set(0, 4.6, 0);
+    vrBotGroup.add(botHeadGroup);
+
+    const botHead = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 1.55, 1.55),
+      new THREE.MeshStandardMaterial({ color: 0xfca5a5, roughness: 0.45 })
+    );
+    botHead.castShadow = true;
+    botHeadGroup.add(botHead);
+
+    const botVisor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.66, 0.66, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.5 })
+    );
+    botVisor.position.set(0, 0.12, -0.68);
+    botHeadGroup.add(botVisor);
+
+    const botGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.38, 0.16, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.8 })
+    );
+    botGlow.position.set(0, 0.12, -1.04);
+    botHeadGroup.add(botGlow);
+
+    const botLeftHand = createVRHand(false);
+    botLeftHand.position.set(-1.6, 2.5, -2.0);
+    const botRightHand = createVRHand(true);
+    botRightHand.position.set(1.6, 2.3, -2.2);
+    vrBotGroup.add(botLeftHand, botRightHand);
+
+    const vrBot = {
+      pos: new THREE.Vector3(-22, 0, 16),
+      yaw: 0,
+      targetNPC: null,
+      heldNPC: null,
+      attackCooldown: 1.5,
+      holdTimer: 0
+    };
+
+    // =========================================================
+    // 5. ROBLOX-STYLE BLOCKY CHARACTER BUILDER
+    // =========================================================
+    function createBlockyCharacter(shirtColor, pantsColor, skinColor = 0xfde047) {
+      const char = new THREE.Group();
+
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(1.0, 1.1, 0.55),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.5 })
+      );
+      torso.position.y = 1.45;
+      torso.castShadow = true;
+      char.add(torso);
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.7, 0.7),
+        new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45 })
+      );
+      head.position.y = 2.42;
+      head.castShadow = true;
+      char.add(head);
+
+      // Cute eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), eyeMat);
+      eyeL.position.set(-0.15, 2.46, -0.35);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.15;
+      char.add(eyeL, eyeR);
+
+      const legGeo = new THREE.BoxGeometry(0.45, 0.9, 0.48);
+      const legMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.6 });
+      const legL = new THREE.Mesh(legGeo, legMat);
+      legL.position.set(-0.26, 0.45, 0);
+      legL.castShadow = true;
+      const legR = legL.clone();
+      legR.position.x = 0.26;
+      char.add(legL, legR);
+
+      const armGeo = new THREE.BoxGeometry(0.4, 1.0, 0.45);
+      const armMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.45 });
+      const armL = new THREE.Mesh(armGeo, armMat);
+      armL.position.set(-0.74, 1.45, 0);
+      armL.castShadow = true;
+      const armR = armL.clone();
+      armR.position.x = 0.74;
+      char.add(armL, armR);
+
+      char.userData = { legL, legR, armL, armR, walkPhase: Math.random() * 6 };
+      return char;
+    }
+
+    // Player's own Character model (when Role === 'char')
+    const playerChar = createBlockyCharacter(0xef4444, 0x1d4ed8);
+    playerChar.position.copy(state.charPos);
+    playerChar.visible = false;
+    scene.add(playerChar);
+
+    // AI Friend NPCs to grab & play with
+    const npcs = [];
+    const npcConfigs = [
+      { name: 'Noob', shirt: 0x3b82f6, pants: 0x22c55e, x: -2, z: -2 },
+      { name: 'Arda', shirt: 0xf97316, pants: 0x1e293b, x: 3, z: -1 },
+      { name: 'Ece', shirt: 0xec4899, pants: 0x4f46e5, x: 0, z: -4 },
+      { name: 'Mert', shirt: 0x14b8a6, pants: 0x334155, x: 4, z: 2 }
+    ];
+
+    npcConfigs.forEach(cfg => {
+      const mesh = createBlockyCharacter(cfg.shirt, cfg.pants);
+      mesh.position.set(cfg.x, 0, cfg.z);
+      scene.add(mesh);
+      npcs.push({
+        name: cfg.name,
+        startX: cfg.x,
+        startZ: cfg.z,
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2),
+        dirTimer: Math.random() * 3,
+        grabbed: false,
+        hp: 100,
+        dead: false,
+        knockdownTimer: 0,
+        ragdollSeed: (Math.random() - 0.5) * 2
+      });
+    });
+
+    // Thrown Stones (from Karakter inventory)
+    const thrownStones = [];
+    const stoneGeo = new THREE.DodecahedronGeometry(0.32, 0);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+
+    // =========================================================
+    // 6. UI & CONTROLS WIRING
+    // =========================================================
+    const el = {
+      rolBtn: document.getElementById('btn-rol'),
+      rolMenu: document.getElementById('rol-menu'),
+      rolLabel: document.getElementById('rol-label'),
+      selectVR: document.getElementById('btn-select-vr'),
+      selectChar: document.getElementById('btn-select-char'),
+      camBtn: document.getElementById('btn-cam'),
+      camLabel: document.getElementById('cam-label'),
+      muteBtn: document.getElementById('btn-mute'),
+      muteIcon: document.getElementById('mute-icon'),
+      handBadge: document.getElementById('hand-status-badge'),
+      handDot: document.getElementById('hand-dot'),
+      handText: document.getElementById('hand-status-text'),
+      grabBadge: document.getElementById('grab-status-badge'),
+      grabName: document.getElementById('grab-target-name'),
+      vrButtons: document.getElementById('vr-hand-buttons'),
+      handModeBtn: document.getElementById('btn-hand-mode'),
+      grabBtn: document.getElementById('btn-grab'),
+      handUpBtn: document.getElementById('btn-hand-up'),
+      handDownBtn: document.getElementById('btn-hand-down'),
+      descendBtn: document.getElementById('btn-descend'),
+      jumpBtn: document.getElementById('btn-jump'),
+      crosshair: document.getElementById('crosshair'),
+      toast: document.getElementById('toast'),
+      joyZone: document.getElementById('joystick-zone'),
+      joyKnob: document.getElementById('joystick-knob'),
+      mainMenu: document.getElementById('main-menu'),
+      btnPlay: document.getElementById('btn-play'),
+      btnSettings: document.getElementById('btn-settings'),
+      btnCloseSettings: document.getElementById('btn-close-settings'),
+      settingsPanel: document.getElementById('settings-panel'),
+      btnPlatPC: document.getElementById('btn-plat-pc'),
+      btnPlatMobile: document.getElementById('btn-plat-mobile'),
+      menuPlatLabel: document.getElementById('menu-platform-label'),
+      btnOpenMenu: document.getElementById('btn-open-menu'),
+      mobileJoyWrap: document.getElementById('mobile-joystick-wrap'),
+      mobileActionsWrap: document.getElementById('mobile-actions-wrap'),
+      desktopGuide: document.getElementById('desktop-guide'),
+      btnWave: document.getElementById('btn-wave'),
+      vrSizeControl: document.getElementById('vr-size-control'),
+      vrSizeSlider: document.getElementById('vr-size-slider'),
+      vrSizeLabel: document.getElementById('vr-size-label'),
+      btnResetMap: document.getElementById('btn-reset-map'),
+      btnCursorToggle: document.getElementById('btn-cursor-toggle'),
+      charHud: document.getElementById('char-hud'),
+      charHpBar: document.getElementById('char-hp-bar'),
+      charHpText: document.getElementById('char-hp-text'),
+      btnInvStone: document.getElementById('btn-inv-stone'),
+      btnCharCrouch: document.getElementById('btn-char-crouch'),
+      btnCharSlide: document.getElementById('btn-char-slide'),
+      btnBotToggle: document.getElementById('btn-bot-toggle'),
+      btnMultiplayer: document.getElementById('btn-multiplayer'),
+      mpPanel: document.getElementById('mp-panel'),
+      btnCloseMp: document.getElementById('btn-close-mp'),
+      mpName: document.getElementById('mp-name'),
+      btnCopyCode: document.getElementById('btn-copy-code'),
+      mpRoomCode: document.getElementById('mp-room-code'),
+      btnJoinRoom: document.getElementById('btn-join-room'),
+      btnCreateRoom: document.getElementById('btn-create-room'),
+      mpStatus: document.getElementById('mp-status'),
+      roomBadge: document.getElementById('room-badge'),
+      roomCodeLabel: document.getElementById('room-code-label'),
+      roomCountLabel: document.getElementById('room-count-label')
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.add('opacity-0'), 2200);
+    }
+
+    function updateUI() {
+      const isVR = state.role === 'vr';
+      el.rolLabel.textContent = isVR ? 'VR' : 'Karakter';
+      el.selectVR.className = isVR
+        ? 'flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 hover:bg-cyan-400 active:scale-95 transition flex items-center justify-center gap-1.5'
+        : 'flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5';
+      el.selectChar.className = !isVR
+        ? 'flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 hover:bg-cyan-400 active:scale-95 transition flex items-center justify-center gap-1.5'
+        : 'flex-1 px-4 py-2.5 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5';
+
+      el.vrButtons.style.display = isVR ? 'flex' : 'none';
+      el.handUpBtn.style.display = isVR ? 'inline-block' : 'none';
+      el.handDownBtn.style.display = isVR ? 'inline-block' : 'none';
+      el.descendBtn.style.display = isVR ? 'inline-block' : 'none';
+      el.jumpBtn.textContent = isVR ? '⬆️ Yüksel' : '⬆️ Zıpla';
+      el.handBadge.style.display = isVR ? 'flex' : 'none';
+      el.vrSizeControl.style.display = isVR ? 'flex' : 'none';
+      el.camBtn.style.display = isVR ? 'inline-block' : 'none';
+      el.crosshair.style.display = isVR ? 'flex' : 'none';
+      el.charHud.classList.toggle('hidden', isVR || state.inMenu);
+      el.charHpText.textContent = Math.max(0, Math.round(state.charHP));
+      el.charHpBar.style.width = `${Math.max(0, state.charHP)}%`;
+      el.btnCursorToggle.textContent = state.cursorFree ? '🖱️ İmleç: SERBEST (V)' : '🖱️ İmleç (V)';
+
+      el.camLabel.textContent = state.thirdPersonInVR ? '3. Şahıs' : '1. Şahıs';
+
+      if (state.handControl) {
+        el.handDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        el.handText.textContent = 'El Kontrolü (F): AÇIK';
+        el.handModeBtn.classList.add('ring-2', 'ring-emerald-400');
+      } else {
+        el.handDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+        el.handText.textContent = 'El Kontrolü (F): KAPALI';
+        el.handModeBtn.classList.remove('ring-2', 'ring-emerald-400');
+      }
+
+      const grabbedItem = state.grabbedNPC || state.grabbedProp || state.grabbedHousePiece;
+      if (grabbedItem) {
+        el.grabBadge.classList.remove('hidden');
+        el.grabName.textContent = grabbedItem.name;
+      } else {
+        el.grabBadge.classList.add('hidden');
+      }
+
+      el.btnBotToggle.textContent = state.botEnabled ? '🤖 Açık' : '🤖 Kapalı';
+      el.btnBotToggle.className = state.botEnabled
+        ? 'px-3.5 py-1.5 rounded-xl font-bold text-xs bg-emerald-500 text-slate-950 active:scale-95 transition'
+        : 'px-3.5 py-1.5 rounded-xl font-bold text-xs bg-slate-700 text-slate-200 active:scale-95 transition';
+      vrBotGroup.visible = state.botEnabled;
+
+      el.grabBtn.textContent = state.handClosed ? '🖐️ Bırak' : '✊ Tut / Bırak';
+      el.grabBtn.className = state.handClosed
+        ? 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95 transition shadow-lg'
+        : 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95 transition shadow-lg';
+
+      // Platform UI visibility (Bilgisayar vs Mobil)
+      const isMobile = state.platform === 'mobile';
+      el.menuPlatLabel.textContent = isMobile ? 'Mobil' : 'Bilgisayar';
+      el.btnPlatPC.className = !isMobile
+        ? 'py-2.5 px-3 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 active:scale-95 transition flex items-center justify-center gap-1.5'
+        : 'py-2.5 px-3 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5';
+      el.btnPlatMobile.className = isMobile
+        ? 'py-2.5 px-3 rounded-xl font-bold text-sm bg-cyan-500 text-slate-950 active:scale-95 transition flex items-center justify-center gap-1.5'
+        : 'py-2.5 px-3 rounded-xl font-bold text-sm bg-slate-700/80 text-white hover:bg-slate-600 active:scale-95 transition flex items-center justify-center gap-1.5';
+
+      el.mobileJoyWrap.style.display = isMobile ? 'flex' : 'none';
+      el.mobileActionsWrap.style.display = isMobile ? 'flex' : 'none';
+      el.desktopGuide.style.display = isMobile ? 'none' : '';
+
+      // Visibility of player models
+      vrGroup.visible = true; // Always visible in world so Karakter can see VR player!
+      vrHeadGroup.visible = !isVR || state.thirdPersonInVR;
+      playerChar.visible = !isVR;
+    }
+
+    function setRole(newRole) {
+      state.role = newRole;
+      if (newRole === 'char') {
+        releaseGrab();
+        state.handControl = false;
+        state.handClosed = false;
+      }
+      el.rolMenu.classList.add('hidden');
+      AudioFX.roleSwitch();
+      updateUI();
+      showToast(newRole === 'vr' ? 'VR Rolüne Geçildi! (F ile el kontrolü)' : 'Karakter Rolüne Geçildi!');
+    }
+
+    function toggleHandControl() {
+      if (state.role !== 'vr') return;
+      state.handControl = !state.handControl;
+      AudioFX.handToggle(state.handControl);
+      updateUI();
+      showToast(state.handControl ? 'El Kontrolü AÇIK: Fare ile sağ elini oynat, tıkla ve tut!' : 'El Kontrolü KAPALI: Kamera modu');
+    }
+
+    function setHandClosed(closed) {
+      if (state.role !== 'vr') return;
+      if (closed && !state.handClosed) {
+        state.handClosed = true;
+        tryGrab();
+        AudioFX.grab();
+      } else if (!closed && state.handClosed) {
+        state.handClosed = false;
+        releaseGrab();
+        AudioFX.release();
+      }
+      updateUI();
+    }
+
+    function tryGrab() {
+      if (state.grabbedNPC || state.grabbedProp || state.grabbedHousePiece) return;
+      const handWorld = new THREE.Vector3();
+      rightHand.getWorldPosition(handWorld);
+      let closestNPC = null;
+      let closestProp = null;
+      let closestPiece = null;
+      let minDist = 2.8 * state.vrScale;
+
+      for (const npc of npcs) {
+        if (npc.dead) continue;
+        const npcCenter = npc.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+        const d = handWorld.distanceTo(npcCenter);
+        if (d < minDist) {
+          minDist = d;
+          closestNPC = npc;
+          closestProp = null;
+          closestPiece = null;
+        }
+      }
+      for (const prop of grabbableProps) {
+        const d = handWorld.distanceTo(prop.mesh.position);
+        if (d < minDist) {
+          minDist = d;
+          closestProp = prop;
+          closestNPC = null;
+          closestPiece = null;
+        }
+      }
+      // Grab individual house pieces (e.g., only the roof or a single wall!)
+      let pieceDist = 4.2 * state.vrScale;
+      if (!closestNPC && !closestProp) {
+        for (const piece of housePieces) {
+          if (piece.fixed) continue;
+          const d = handWorld.distanceTo(piece.mesh.position);
+          if (d < pieceDist) {
+            pieceDist = d;
+            closestPiece = piece;
+          }
+        }
+      }
+
+      if (closestNPC) {
+        state.grabbedNPC = closestNPC;
+        closestNPC.grabbed = true;
+        showToast(`${closestNPC.name} tutuldu!`);
+      } else if (closestProp) {
+        state.grabbedProp = closestProp;
+        closestProp.grabbed = true;
+        showToast(`${closestProp.name} tutuldu!`);
+      } else if (closestPiece) {
+        state.grabbedHousePiece = closestPiece;
+        closestPiece.grabbed = true;
+        closestPiece.broken = true;
+        closestPiece.vel.set(0, 0, 0);
+        showToast(`🏠 ${closestPiece.name} tutuldu!`);
+      }
+    }
+
+    function releaseGrab() {
+      if (state.grabbedNPC) {
+        const npc = state.grabbedNPC;
+        npc.grabbed = false;
+        npc.vel.copy(state.rightHandVelocity).multiplyScalar(0.65);
+        npc.vel.y = Math.max(npc.vel.y, 2.5);
+        state.grabbedNPC = null;
+      }
+      if (state.grabbedProp) {
+        const prop = state.grabbedProp;
+        prop.grabbed = false;
+        prop.vel.copy(state.rightHandVelocity).multiplyScalar(0.75);
+        prop.vel.y = Math.max(prop.vel.y, 2.0);
+        state.grabbedProp = null;
+      }
+      if (state.grabbedHousePiece) {
+        const piece = state.grabbedHousePiece;
+        piece.grabbed = false;
+        piece.vel.copy(state.rightHandVelocity).multiplyScalar(0.65);
+        piece.vel.y = Math.max(piece.vel.y, 1.5);
+        piece.angVel.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2);
+        state.grabbedHousePiece = null;
+      }
+      updateUI();
+    }
+
+    // Menu & Settings Events
+    el.btnPlay.addEventListener('click', () => {
+      AudioFX.init();
+      AudioFX.roleSwitch();
+      state.inMenu = false;
+      state.hasPointerInit = false;
+      el.mainMenu.classList.add('hidden');
+      showToast(state.platform === 'mobile' ? 'Mobil Kontroller Aktif!' : 'Bilgisayar Kontrolleri Aktif!');
+    });
+    el.btnOpenMenu.addEventListener('click', () => {
+      state.inMenu = true;
+      el.mainMenu.classList.remove('hidden');
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    });
+    el.btnSettings.addEventListener('click', () => {
+      el.settingsPanel.classList.toggle('hidden');
+    });
+    el.btnCloseSettings.addEventListener('click', () => {
+      el.settingsPanel.classList.add('hidden');
+    });
+    el.btnPlatPC.addEventListener('click', () => {
+      state.platform = 'pc';
+      updateUI();
+    });
+    el.btnPlatMobile.addEventListener('click', () => {
+      state.platform = 'mobile';
+      updateUI();
+    });
+    el.btnBotToggle.addEventListener('click', () => {
+      state.botEnabled = !state.botEnabled;
+      if (!state.botEnabled && vrBot.heldNPC) {
+        vrBot.heldNPC.grabbed = false;
+        vrBot.heldNPC = null;
+      }
+      updateUI();
+    });
+
+    // Button Events
+    el.rolBtn.addEventListener('click', () => el.rolMenu.classList.toggle('hidden'));
+    el.selectVR.addEventListener('click', () => setRole('vr'));
+    el.selectChar.addEventListener('click', () => setRole('char'));
+    el.camBtn.addEventListener('click', () => {
+      state.thirdPersonInVR = !state.thirdPersonInVR;
+      updateUI();
+    });
+    function triggerWave() {
+      state.waveTimer = 2.0;
+      AudioFX.play(580, 0.14, 'triangle', 0.1, 780);
+      showToast('👋 El sallanıyor!');
+    }
+
+    function toggleCursorFree() {
+      state.cursorFree = !state.cursorFree;
+      if (state.cursorFree) {
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        showToast('🖱️ İmleç serbest! Menü ve butonlara tıklayabilirsin.');
+      } else {
+        state.hasPointerInit = false;
+        showToast('🎥 Kamera modu aktif (V ile imleci çıkar).');
+      }
+      updateUI();
+    }
+
+    function resetMap() {
+      releaseGrab();
+      buildHouses();
+      grabbableProps.forEach((p) => {
+        p.grabbed = false;
+        p.vel.set(0, 0, 0);
+        p.mesh.position.set(p.startX, p.halfH, p.startZ);
+        p.mesh.rotation.set(0, 0, 0);
+      });
+      npcs.forEach((npc) => {
+        npc.grabbed = false;
+        npc.dead = false;
+        npc.hp = 100;
+        npc.knockdownTimer = 0;
+        npc.vel.set(0, 0, 0);
+        npc.mesh.visible = true;
+        npc.mesh.position.set(npc.startX, 0, npc.startZ);
+        npc.mesh.rotation.set(0, 0, 0);
+      });
+      while (thrownStones.length > 0) {
+        scene.remove(thrownStones.pop().mesh);
+      }
+      state.charHP = 100;
+      state.charKnockdown = 0;
+      state.charCrouch = false;
+      state.charSlideTimer = 0;
+      vrBot.pos.set(-22, 0, 16);
+      vrBot.heldNPC = null;
+      vrBot.targetNPC = null;
+      vrBot.attackCooldown = 1.2;
+      AudioFX.roleSwitch();
+      updateUI();
+      showToast('🔄 Harita yenilendi!');
+    }
+
+    function damageNPC(npc, amount, impulseVec = null) {
+      if (npc.dead) return;
+      npc.hp = Math.max(0, npc.hp - amount);
+      npc.knockdownTimer = 2.4;
+      if (impulseVec) {
+        npc.vel.copy(impulseVec);
+        npc.vel.y = Math.max(npc.vel.y, 4.5);
+      }
+      if (npc.hp <= 0) {
+        npc.dead = true;
+        npc.grabbed = false;
+        if (state.grabbedNPC === npc) {
+          state.grabbedNPC = null;
+          updateUI();
+        }
+        AudioFX.play(160, 0.3, 'sawtooth', 0.12, 70);
+        showToast(`💀 ${npc.name} öldü!`);
+      } else {
+        AudioFX.play(220, 0.12, 'square', 0.08, 120);
+      }
+    }
+
+    function smashHouseWithHand() {
+      if (state.role !== 'vr') return;
+      const handWorld = new THREE.Vector3();
+      rightHand.getWorldPosition(handWorld);
+      const smashRadius = 4.5 * state.vrScale;
+      let hitCount = 0;
+      housePieces.forEach((piece) => {
+        if (piece.fixed || piece.broken) return;
+        if (piece.mesh.position.distanceTo(handWorld) < smashRadius) {
+          piece.broken = true;
+          hitCount++;
+          const dir = piece.mesh.position.clone().sub(handWorld).normalize();
+          piece.vel.copy(dir).multiplyScalar(8 + Math.random() * 6);
+          piece.vel.y = 4 + Math.random() * 6;
+          piece.angVel.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+        }
+      });
+      if (hitCount > 0) {
+        AudioFX.play(110, 0.25, 'sawtooth', 0.16, 45);
+        showToast('💥 Ev yıkılıyor!');
+      }
+    }
+
+    function throwStone() {
+      if (state.role !== 'char' || state.charHP <= 0) return;
+      const mesh = new THREE.Mesh(stoneGeo, stoneMat);
+      const startPos = state.charPos.clone().add(new THREE.Vector3(0, 2.0, 0));
+      mesh.position.copy(startPos);
+      mesh.castShadow = true;
+      scene.add(mesh);
+
+      const dir = new THREE.Vector3(
+        -Math.sin(state.yaw) * Math.cos(state.pitch),
+        Math.sin(state.pitch) + 0.18,
+        -Math.cos(state.yaw) * Math.cos(state.pitch)
+      ).normalize();
+
+      thrownStones.push({
+        mesh,
+        vel: dir.multiplyScalar(22),
+        life: 3.5
+      });
+      AudioFX.play(380, 0.1, 'triangle', 0.1, 200);
+    }
+
+    function triggerCharSlide() {
+      if (state.role !== 'char' || state.charHP <= 0 || state.charSlideTimer > 0) return;
+      state.charSlideTimer = 0.65;
+      state.charSlideDir.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw)).normalize();
+      AudioFX.play(320, 0.18, 'triangle', 0.1, 180);
+    }
+
+    el.btnResetMap.addEventListener('click', resetMap);
+    el.btnCursorToggle.addEventListener('click', toggleCursorFree);
+    el.btnInvStone.addEventListener('click', throwStone);
+    el.btnCharCrouch.addEventListener('click', () => {
+      state.charCrouch = !state.charCrouch;
+      el.btnCharCrouch.classList.toggle('ring-2', state.charCrouch);
+      el.btnCharCrouch.classList.toggle('ring-cyan-400', state.charCrouch);
+    });
+    el.btnCharSlide.addEventListener('click', triggerCharSlide);
+    el.btnWave.addEventListener('click', triggerWave);
+    el.vrSizeSlider.addEventListener('input', (e) => {
+      state.vrScale = parseFloat(e.target.value);
+      el.vrSizeLabel.textContent = state.vrScale.toFixed(1) + 'x';
+      vrGroup.scale.setScalar(state.vrScale);
+    });
+
+    el.muteBtn.addEventListener('click', () => {
+      AudioFX.muted = !AudioFX.muted;
+      el.muteIcon.textContent = AudioFX.muted ? '🔇' : '🔊';
+    });
+    el.handModeBtn.addEventListener('click', toggleHandControl);
+    el.grabBtn.addEventListener('click', () => setHandClosed(!state.handClosed));
+    el.handUpBtn.addEventListener('click', () => { state.rightHandTarget.y = Math.min(5.5, state.rightHandTarget.y + 0.5); });
+    el.handDownBtn.addEventListener('click', () => { state.rightHandTarget.y = Math.max(0.6, state.rightHandTarget.y - 0.5); });
+    el.jumpBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (state.role === 'char' && state.charOnGround) {
+        state.charVelY = 9.5;
+        state.charOnGround = false;
+        AudioFX.jump();
+      } else if (state.role === 'vr') {
+        state.ascendHeld = true;
+      }
+    });
+    const stopAscend = () => { state.ascendHeld = false; };
+    el.jumpBtn.addEventListener('pointerup', stopAscend);
+    el.jumpBtn.addEventListener('pointerleave', stopAscend);
+    el.jumpBtn.addEventListener('pointercancel', stopAscend);
+
+    el.descendBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (state.role === 'vr') state.descendHeld = true;
+    });
+    const stopDescend = () => { state.descendHeld = false; };
+    el.descendBtn.addEventListener('pointerup', stopDescend);
+    el.descendBtn.addEventListener('pointerleave', stopDescend);
+    el.descendBtn.addEventListener('pointercancel', stopDescend);
+
+    // Keyboard Events
+    window.addEventListener('keydown', (e) => {
+      if (state.inMenu) return;
+      const k = e.key.toLowerCase();
+      state.keys[k] = true;
+      if (k === 'f') toggleHandControl();
+      if (k === '1') triggerWave();
+      if (k === 'r') resetMap();
+      if (k === 'v') toggleCursorFree();
+      if (k === 'c' && state.role === 'char') {
+        state.charCrouch = !state.charCrouch;
+        el.btnCharCrouch.classList.toggle('ring-2', state.charCrouch);
+        el.btnCharCrouch.classList.toggle('ring-cyan-400', state.charCrouch);
+      }
+      if (k === 'e' && state.role === 'char') triggerCharSlide();
+      if (k === ' ' && state.role === 'char' && state.charOnGround) {
+        state.charVelY = 9.5;
+        state.charOnGround = false;
+        AudioFX.jump();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      state.keys[e.key.toLowerCase()] = false;
+    });
+
+    // Mouse / Pointer on Canvas (No right-click hold needed to look/turn)
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.inMenu) return;
+      AudioFX.init();
+      if (state.cursorFree) {
+        state.cursorFree = false;
+        state.hasPointerInit = false;
+        updateUI();
+      }
+      if (state.role === 'vr' && state.handControl) {
+        setHandClosed(true);
+      } else if (state.role === 'char' && e.pointerType === 'mouse' && e.button === 0) {
+        throwStone();
+        if (canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (_) {}
+        }
+      } else if (e.pointerType === 'touch') {
+        state.isDraggingLook = true;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+      } else if (e.pointerType === 'mouse' && canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      state.isDraggingLook = false;
+      if (state.role === 'vr' && state.handControl && state.handClosed) {
+        setHandClosed(false);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.inMenu) return;
+      if (state.role === 'vr' && state.handControl) {
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        const nx = (e.clientX / window.innerWidth) * 2 - 1;
+        const ny = (e.clientY / window.innerHeight) * 2 - 1;
+        state.rightHandTarget.x = 0.9 + nx * 3.2;
+        state.rightHandTarget.z = -2.8 + ny * 2.6;
+        state.hasPointerInit = false;
+      } else if (e.pointerType === 'touch') {
+        if (!state.isDraggingLook) return;
+        const dx = e.clientX - state.lastPointer.x;
+        const dy = e.clientY - state.lastPointer.y;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+        state.yaw -= dx * 0.0055;
+        state.pitch = Math.max(-1.1, Math.min(0.85, state.pitch - dy * 0.0045));
+      } else if (!state.cursorFree) {
+        // Free mouse look without holding any mouse button (unless V cursor mode is active)
+        let dx = 0, dy = 0;
+        if (document.pointerLockElement === canvas) {
+          dx = e.movementX || 0;
+          dy = e.movementY || 0;
+        } else {
+          if (!state.hasPointerInit) {
+            state.hasPointerInit = true;
+            state.lastPointer = { x: e.clientX, y: e.clientY };
+            return;
+          }
+          dx = e.clientX - state.lastPointer.x;
+          dy = e.clientY - state.lastPointer.y;
+          state.lastPointer = { x: e.clientX, y: e.clientY };
+        }
+        state.yaw -= dx * 0.0045;
+        state.pitch = Math.max(-1.1, Math.min(0.85, state.pitch - dy * 0.0038));
+      }
+    });
+
+    // Scroll wheel adjusts hand height in Hand Control mode
+    window.addEventListener('wheel', (e) => {
+      if (state.role === 'vr' && state.handControl) {
+        state.rightHandTarget.y = Math.max(0.6, Math.min(5.5, state.rightHandTarget.y - e.deltaY * 0.003));
+      }
+    }, { passive: true });
+
+    // Virtual Joystick Logic (Mobile & Mouse)
+    let joyPointerId = null;
+    function updateJoystick(clientX, clientY) {
+      const rect = el.joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      el.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      state.joy.x = dx / maxR;
+      state.joy.y = dy / maxR;
+    }
+
+    el.joyZone.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      AudioFX.init();
+      joyPointerId = e.pointerId;
+      state.joy.active = true;
+      el.joyZone.setPointerCapture(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    el.joyZone.addEventListener('pointermove', (e) => {
+      if (!state.joy.active || e.pointerId !== joyPointerId) return;
+      updateJoystick(e.clientX, e.clientY);
+    });
+    const resetJoystick = () => {
+      state.joy.active = false;
+      state.joy.x = 0;
+      state.joy.y = 0;
+      el.joyKnob.style.transform = 'translate(-50%, -50%)';
+    };
+    el.joyZone.addEventListener('pointerup', resetJoystick);
+    el.joyZone.addEventListener('pointercancel', resetJoystick);
+
+    // =========================================================
+    // 6B. MULTIPLAYER ROOM CLIENT (Render WebSocket)
+    // =========================================================
+    const mp = {
+      ws: null,
+      connected: false,
+      playerId: null,
+      roomCode: null,
+      remotePlayers: new Map(), // id -> { group, vrGroup, vrHead, vrLeft, vrRight, charMesh, data }
+      lastSync: 0
+    };
+
+    function createRemoteAvatar() {
+      const group = new THREE.Group();
+
+      // Remote VR Avatar
+      const rVR = new THREE.Group();
+      const rHead = new THREE.Group();
+      rHead.position.set(0, 4.4, 0);
+      const hMesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshStandardMaterial({ color: 0xfde047 }));
+      const vMesh = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.65, 0.75), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+      vMesh.position.set(0, 0.12, -0.68);
+      const gMesh = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 0.08), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.4 }));
+      gMesh.position.set(0, 0.12, -1.04);
+      rHead.add(hMesh, vMesh, gMesh);
+      const rLeft = createVRHand(false);
+      rLeft.position.set(-1.5, 2.3, -2.1);
+      const rRight = createVRHand(true);
+      rRight.position.set(1.5, 2.2, -2.4);
+      rVR.add(rHead, rLeft, rRight);
+
+      // Remote Karakter Avatar
+      const rChar = createBlockyCharacter(0x10b981, 0x1e293b);
+      rChar.visible = false;
+
+      group.add(rVR, rChar);
+      scene.add(group);
+      return { group, rVR, rHead, rLeft, rRight, rChar, data: null };
+    }
+
+    function updateRoomBadge() {
+      if (mp.connected && mp.roomCode) {
+        el.roomBadge.classList.remove('hidden');
+        el.roomCodeLabel.textContent = mp.roomCode;
+        el.roomCountLabel.textContent = String(1 + mp.remotePlayers.size);
+      } else {
+        el.roomBadge.classList.add('hidden');
+      }
+    }
+
+    function connectToRenderRoom(mode) {
+      const isHosted = window.location.protocol.startsWith('http') && window.location.hostname !== 'unused.url' && window.location.hostname !== '';
+      if (!isHosted) {
+        el.mpStatus.textContent = "Oda sistemi Render'da yayınladığın linkte otomatik çalışır.";
+        return;
+      }
+      const wsUrl = window.location.origin.replace(/^http/, 'ws');
+      const playerName = (el.mpName.value || 'Oyuncu').trim().slice(0, 16);
+      const roomCode = (el.mpRoomCode.value || '').trim().toUpperCase();
+      if (mode === 'join' && !roomCode) {
+        el.mpStatus.textContent = 'Katılmak için oda kodu girin.';
+        return;
+      }
+
+      if (mp.ws) {
+        try { mp.ws.close(); } catch (_) {}
+      }
+      el.mpStatus.textContent = 'Sunucuya bağlanılıyor...';
+
+      try {
+        const ws = new WebSocket(wsUrl);
+        mp.ws = ws;
+
+        ws.onopen = () => {
+          ws.send(JSON.stringify({
+            type: mode === 'create' ? 'create_room' : 'join_room',
+            roomCode,
+            name: playerName
+          }));
+        };
+
+        ws.onmessage = (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+          if (msg.type === 'room_joined') {
+            mp.connected = true;
+            mp.playerId = msg.playerId;
+            mp.roomCode = msg.roomCode;
+            el.mpRoomCode.value = msg.roomCode;
+            el.mpStatus.textContent = `Odaya bağlanıldı: ${msg.roomCode}`;
+            state.inMenu = false;
+            state.hasPointerInit = false;
+            el.mainMenu.classList.add('hidden');
+            updateRoomBadge();
+            showToast(`🌐 Oda ${msg.roomCode} bağlantısı kuruldu!`);
+          } else if (msg.type === 'error') {
+            el.mpStatus.textContent = msg.message || 'Bağlantı hatası.';
+          } else if (msg.type === 'player_left') {
+            const rp = mp.remotePlayers.get(msg.playerId);
+            if (rp) {
+              scene.remove(rp.group);
+              mp.remotePlayers.delete(msg.playerId);
+              updateRoomBadge();
+            }
+          } else if (msg.type === 'state_update' && msg.playerId !== mp.playerId) {
+            let rp = mp.remotePlayers.get(msg.playerId);
+            if (!rp) {
+              rp = createRemoteAvatar();
+              mp.remotePlayers.set(msg.playerId, rp);
+              updateRoomBadge();
+            }
+            rp.data = msg.state;
+          } else if (msg.type === 'reset_map' && msg.playerId !== mp.playerId) {
+            resetMap();
+          }
+        };
+
+        ws.onerror = () => {
+          el.mpStatus.textContent = 'Sunucuya bağlanılamadı. Render URL adresini kontrol et.';
+        };
+
+        ws.onclose = () => {
+          mp.connected = false;
+          mp.remotePlayers.forEach((rp) => scene.remove(rp.group));
+          mp.remotePlayers.clear();
+          updateRoomBadge();
+        };
+      } catch (err) {
+        el.mpStatus.textContent = 'WebSocket başlatılamadı.';
+      }
+    }
+
+    el.btnMultiplayer.addEventListener('click', () => {
+      el.mpPanel.classList.toggle('hidden');
+      el.settingsPanel.classList.add('hidden');
+    });
+    el.btnCloseMp.addEventListener('click', () => el.mpPanel.classList.add('hidden'));
+    el.btnCreateRoom.addEventListener('click', () => connectToRenderRoom('create'));
+    el.btnJoinRoom.addEventListener('click', () => connectToRenderRoom('join'));
+    el.btnCopyCode.addEventListener('click', () => {
+      if (!mp.roomCode) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(mp.roomCode).then(() => showToast(`Oda kodu kopyalandı: ${mp.roomCode}`)).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = mp.roomCode;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast(`Oda kodu kopyalandı: ${mp.roomCode}`); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+    });
+
+    // =========================================================
+    // 7. MAIN GAME LOOP
+    // =========================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      // Movement input vector (WASD + Joystick; Arrow Keys rotate head when F Hand Control is ON)
+      let moveX = state.joy.x;
+      let moveZ = state.joy.y;
+      if (state.keys['w']) moveZ -= 1;
+      if (state.keys['s']) moveZ += 1;
+      if (state.keys['a']) moveX -= 1;
+      if (state.keys['d']) moveX += 1;
+
+      if (state.role === 'vr' && state.handControl) {
+        const turnSpeed = 2.2;
+        if (state.keys['arrowleft']) state.yaw += turnSpeed * dt;
+        if (state.keys['arrowright']) state.yaw -= turnSpeed * dt;
+        if (state.keys['arrowup']) state.pitch = Math.min(0.85, state.pitch + turnSpeed * 0.75 * dt);
+        if (state.keys['arrowdown']) state.pitch = Math.max(-1.1, state.pitch - turnSpeed * 0.75 * dt);
+      } else {
+        if (state.keys['arrowup']) moveZ -= 1;
+        if (state.keys['arrowdown']) moveZ += 1;
+        if (state.keys['arrowleft']) moveX -= 1;
+        if (state.keys['arrowright']) moveX += 1;
+      }
+
+      const len = Math.hypot(moveX, moveZ);
+      if (len > 1) { moveX /= len; moveZ /= len; }
+
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      const moveVec = new THREE.Vector3()
+        .addScaledVector(right, moveX)
+        .addScaledVector(forward, -moveZ);
+
+      // Q / E hand height on keyboard
+      if (state.role === 'vr' && state.handControl) {
+        if (state.keys['q']) state.rightHandTarget.y = Math.max(0.6, state.rightHandTarget.y - 3.5 * dt);
+        if (state.keys['e']) state.rightHandTarget.y = Math.min(5.5, state.rightHandTarget.y + 3.5 * dt);
+      }
+
+      if (state.role === 'vr') {
+        state.vrPos.addScaledVector(moveVec, 7.5 * dt);
+        if (state.keys[' '] || state.ascendHeld) state.vrPos.y += 6.5 * dt;
+        if (state.keys['shift'] || state.keys['c'] || state.descendHeld) state.vrPos.y -= 6.5 * dt;
+        state.vrPos.x = Math.max(-80, Math.min(80, state.vrPos.x));
+        state.vrPos.y = Math.max(-2.2, Math.min(24, state.vrPos.y));
+        state.vrPos.z = Math.max(-80, Math.min(80, state.vrPos.z));
+      } else {
+        const isSprinting = !!state.keys['shift'] && !state.charCrouch;
+        const charSpeed = state.charCrouch ? 3.8 : (isSprinting ? 13.5 : 7.0);
+        if (state.charHP > 0 && state.charKnockdown <= 0) {
+          if (state.charSlideTimer > 0) {
+            state.charSlideTimer = Math.max(0, state.charSlideTimer - dt);
+            state.charPos.addScaledVector(state.charSlideDir, 17.5 * dt);
+          } else {
+            state.charPos.addScaledVector(moveVec, charSpeed * dt);
+          }
+        }
+        // House wall collision so Karakter cannot walk through solid walls
+        for (const p of housePieces) {
+          if (!p.solid || p.broken || p.grabbed) continue;
+          const dx = state.charPos.x - p.mesh.position.x;
+          const dz = state.charPos.z - p.mesh.position.z;
+          const cosR = Math.cos(-p.rotY);
+          const sinR = Math.sin(-p.rotY);
+          const lx = dx * cosR - dz * sinR;
+          const lz = dx * sinR + dz * cosR;
+          const pad = 0.55;
+          const rx = p.halfW + pad;
+          const rz = p.halfD + pad;
+          if (Math.abs(lx) < rx && Math.abs(lz) < rz && state.charPos.y < p.mesh.position.y + p.halfH) {
+            const ox = rx - Math.abs(lx);
+            const oz = rz - Math.abs(lz);
+            let nlx = lx, nlz = lz;
+            if (ox < oz) nlx += (lx > 0 ? ox : -ox);
+            else nlz += (lz > 0 ? oz : -oz);
+            const cosW = Math.cos(p.rotY);
+            const sinW = Math.sin(p.rotY);
+            state.charPos.x = p.mesh.position.x + nlx * cosW - nlz * sinW;
+            state.charPos.z = p.mesh.position.z + nlx * sinW + nlz * cosW;
+          }
+        }
+        state.charPos.x = Math.max(-80, Math.min(80, state.charPos.x));
+        state.charPos.z = Math.max(-80, Math.min(80, state.charPos.z));
+
+        state.charVelY -= 24 * dt;
+        state.charPos.y += state.charVelY * dt;
+        if (state.charPos.y <= 0) {
+          state.charPos.y = 0;
+          state.charVelY = 0;
+          state.charOnGround = true;
+        }
+
+        const targetScaleY = state.charCrouch ? 0.62 : 1.0;
+        playerChar.scale.y += (targetScaleY - playerChar.scale.y) * Math.min(1, 14 * dt);
+        playerChar.position.copy(state.charPos);
+
+        if (state.charKnockdown > 0) {
+          state.charKnockdown = Math.max(0, state.charKnockdown - dt);
+          playerChar.rotation.x = Math.PI * 0.48;
+        } else if (state.charSlideTimer > 0) {
+          playerChar.rotation.y = Math.atan2(-state.charSlideDir.x, -state.charSlideDir.z);
+          playerChar.rotation.x = -Math.PI * 0.36;
+          playerChar.userData.legL.rotation.x = -0.6;
+          playerChar.userData.legR.rotation.x = -0.6;
+        } else {
+          playerChar.rotation.x *= 0.8;
+          if (len > 0.05) {
+            playerChar.rotation.y = Math.atan2(-moveVec.x, -moveVec.z);
+            const freq = isSprinting ? 18 : 10;
+            const amp = isSprinting ? 0.85 : 0.5;
+            const swing = Math.sin(t * freq) * amp;
+            playerChar.userData.legL.rotation.x = swing;
+            playerChar.userData.legR.rotation.x = -swing;
+            playerChar.userData.armL.rotation.x = -swing;
+            playerChar.userData.armR.rotation.x = swing;
+          } else {
+            playerChar.userData.legL.rotation.x *= 0.85;
+            playerChar.userData.legR.rotation.x *= 0.85;
+            playerChar.userData.armL.rotation.x *= 0.85;
+            playerChar.userData.armR.rotation.x *= 0.85;
+          }
+        }
+      }
+
+      // Update VR Group transform
+      vrGroup.position.copy(state.vrPos);
+      vrGroup.rotation.y = state.yaw;
+      vrHeadGroup.rotation.x = state.pitch * 0.6;
+
+      // Wave Emote Timer & Left Hand / Character Arm Animation
+      if (state.waveTimer > 0) {
+        state.waveTimer = Math.max(0, state.waveTimer - dt);
+        leftHand.position.set(-1.6 + Math.sin(t * 14) * 0.45, 3.6 + Math.cos(t * 14) * 0.12, -2.1);
+        leftHand.rotation.z = Math.sin(t * 14) * 0.45;
+        if (state.role === 'char') {
+          playerChar.userData.armR.rotation.z = -2.4 + Math.sin(t * 14) * 0.45;
+        }
+      } else {
+        leftHand.position.set(-1.5, 2.3 + Math.sin(t * 2.4) * 0.08, -2.1);
+        leftHand.rotation.z *= 0.85;
+        playerChar.userData.armR.rotation.z *= 0.85;
+      }
+
+      // Right hand smooth movement & finger curl
+      const prevWorld = state.lastRightHandWorld.clone();
+      rightHand.position.lerp(
+        new THREE.Vector3(state.rightHandTarget.x, state.rightHandTarget.y, state.rightHandTarget.z),
+        Math.min(1, 14 * dt)
+      );
+      const currWorld = new THREE.Vector3();
+      rightHand.getWorldPosition(currWorld);
+      if (dt > 0) {
+        state.rightHandVelocity.copy(currWorld).sub(prevWorld).divideScalar(dt);
+      }
+      state.lastRightHandWorld.copy(currWorld);
+
+      const targetCurl = state.handClosed ? 1 : 0;
+      rightHand.userData.closedAmount += (targetCurl - rightHand.userData.closedAmount) * Math.min(1, 16 * dt);
+      const curl = rightHand.userData.closedAmount;
+      rightHand.userData.fingers.forEach((p) => { p.rotation.x = -curl * 1.25; });
+      rightHand.userData.thumbPivot.rotation.y = curl * 0.9;
+
+      // Update Autonomous VR Bot (attacks living Noobs if enabled in Settings)
+      if (state.botEnabled) {
+      if (!vrBot.heldNPC) {
+        vrBot.attackCooldown = Math.max(0, vrBot.attackCooldown - dt);
+        if (!vrBot.targetNPC || vrBot.targetNPC.dead || vrBot.targetNPC.grabbed) {
+          vrBot.targetNPC = npcs.find(n => !n.dead && !n.grabbed) || null;
+        }
+        if (vrBot.targetNPC) {
+          const toTarget = vrBot.targetNPC.mesh.position.clone().sub(vrBot.pos);
+          toTarget.y = 0;
+          const dist = toTarget.length();
+          if (dist > 0.1) {
+            vrBot.yaw = Math.atan2(-toTarget.x, -toTarget.z);
+          }
+          if (dist > 3.2) {
+            toTarget.normalize();
+            vrBot.pos.addScaledVector(toTarget, 5.2 * dt);
+          } else if (vrBot.attackCooldown <= 0) {
+            vrBot.heldNPC = vrBot.targetNPC;
+            vrBot.heldNPC.grabbed = true;
+            vrBot.holdTimer = 1.1;
+          }
+        }
+      } else {
+        vrBot.holdTimer -= dt;
+        const botHandWorld = new THREE.Vector3();
+        botRightHand.getWorldPosition(botHandWorld);
+        vrBot.heldNPC.mesh.position.copy(botHandWorld).add(new THREE.Vector3(0, -1.4, 0));
+        if (vrBot.holdTimer <= 0) {
+          const victim = vrBot.heldNPC;
+          victim.grabbed = false;
+          const throwDir = new THREE.Vector3(-Math.sin(vrBot.yaw), 0.55, -Math.cos(vrBot.yaw)).normalize().multiplyScalar(11);
+          damageNPC(victim, 35, throwDir);
+          vrBot.heldNPC = null;
+          vrBot.attackCooldown = 2.4;
+        }
+      }
+      vrBotGroup.position.copy(vrBot.pos);
+      vrBotGroup.rotation.y = vrBot.yaw;
+      botLeftHand.position.set(-1.6, 2.5 + Math.sin(t * 3) * 0.15, -2.0);
+      botRightHand.position.set(1.4, vrBot.heldNPC ? 3.8 : 2.1 + Math.cos(t * 3.5) * 0.25, -2.4);
+      }
+
+      // Update NPCs (with ragdoll gravity collapse, death, and running animations)
+      npcs.forEach((npc) => {
+        if (npc.dead) {
+          npc.mesh.rotation.x += (Math.PI * 0.5 - npc.mesh.rotation.x) * Math.min(1, 10 * dt);
+          npc.mesh.rotation.z += (npc.ragdollSeed * 0.45 - npc.mesh.rotation.z) * Math.min(1, 8 * dt);
+          npc.mesh.userData.armL.rotation.z = -0.7;
+          npc.mesh.userData.armR.rotation.z = 0.7;
+          npc.mesh.userData.legL.rotation.z = -0.35;
+          npc.mesh.userData.legR.rotation.z = 0.35;
+          npc.mesh.position.y = 0.3;
+          return;
+        }
+        if (npc.grabbed) {
+          if (state.grabbedNPC === npc) {
+            npc.mesh.position.copy(currWorld).add(new THREE.Vector3(0, -1.5, 0));
+          }
+          npc.mesh.rotation.z = Math.sin(t * 8) * 0.15;
+          npc.mesh.userData.legL.rotation.x = Math.sin(t * 14) * 0.5;
+          npc.mesh.userData.legR.rotation.x = -Math.sin(t * 14) * 0.5;
+        } else {
+          const wasAirborne = npc.mesh.position.y > 1.2;
+          if (npc.knockdownTimer > 0) {
+            npc.knockdownTimer = Math.max(0, npc.knockdownTimer - dt);
+            // Ragdoll collapse pose with gravity
+            npc.mesh.rotation.x += (Math.PI * 0.48 - npc.mesh.rotation.x) * Math.min(1, 12 * dt);
+            npc.mesh.rotation.z += (npc.ragdollSeed * 0.5 - npc.mesh.rotation.z) * Math.min(1, 8 * dt);
+            npc.mesh.userData.armL.rotation.z = -0.65;
+            npc.mesh.userData.armR.rotation.z = 0.65;
+            npc.mesh.userData.legL.rotation.z = -0.25;
+            npc.mesh.userData.legR.rotation.z = 0.25;
+          } else {
+            npc.mesh.rotation.x *= 0.85;
+            npc.mesh.userData.armL.rotation.z *= 0.85;
+            npc.mesh.userData.armR.rotation.z *= 0.85;
+            npc.mesh.userData.legL.rotation.z *= 0.85;
+            npc.mesh.userData.legR.rotation.z *= 0.85;
+            npc.dirTimer -= dt;
+            if (npc.dirTimer <= 0 && npc.mesh.position.y <= 0.01) {
+              npc.dirTimer = 2 + Math.random() * 3;
+              const ang = Math.random() * Math.PI * 2;
+              const spd = Math.random() < 0.35 ? 5.0 : 2.2;
+              npc.vel.x = Math.cos(ang) * spd;
+              npc.vel.z = Math.sin(ang) * spd;
+            }
+          }
+
+          if (npc.mesh.position.y > 0) {
+            npc.vel.y -= 20 * dt;
+          }
+          npc.mesh.position.addScaledVector(npc.vel, dt);
+          if (npc.mesh.position.y <= 0) {
+            if (wasAirborne && npc.vel.y < -8) {
+              damageNPC(npc, 35);
+            }
+            npc.mesh.position.y = 0;
+            npc.vel.y = 0;
+            npc.vel.x *= npc.knockdownTimer > 0 ? 0.9 : 0.99;
+            npc.vel.z *= npc.knockdownTimer > 0 ? 0.9 : 0.99;
+          }
+          if (Math.abs(npc.mesh.position.x) > 65) npc.vel.x *= -1;
+          if (Math.abs(npc.mesh.position.z) > 65) npc.vel.z *= -1;
+
+          npc.mesh.rotation.z *= 0.85;
+          const speed = Math.hypot(npc.vel.x, npc.vel.z);
+          if (speed > 0.2 && npc.knockdownTimer <= 0) {
+            npc.mesh.rotation.y = Math.atan2(-npc.vel.x, -npc.vel.z);
+            npc.mesh.userData.walkPhase += dt * (speed > 3.5 ? 14 : 7);
+            const s = Math.sin(npc.mesh.userData.walkPhase) * (speed > 3.5 ? 0.75 : 0.45);
+            npc.mesh.userData.legL.rotation.x = s;
+            npc.mesh.userData.legR.rotation.x = -s;
+            npc.mesh.userData.armL.rotation.x = -s;
+            npc.mesh.userData.armR.rotation.x = s;
+          }
+        }
+      });
+
+      // Update Grabbable Props
+      grabbableProps.forEach((prop) => {
+        if (prop.grabbed) {
+          prop.mesh.position.copy(currWorld).add(new THREE.Vector3(0, -prop.halfH * 0.6, 0));
+          prop.mesh.rotation.y += 2.0 * dt;
+        } else {
+          if (prop.mesh.position.y > prop.halfH) {
+            prop.vel.y -= 22 * dt;
+          }
+          prop.mesh.position.addScaledVector(prop.vel, dt);
+          if (prop.mesh.position.y <= prop.halfH) {
+            prop.mesh.position.y = prop.halfH;
+            if (Math.abs(prop.vel.y) > 1.5) {
+              prop.vel.y = -prop.vel.y * 0.35;
+            } else {
+              prop.vel.y = 0;
+            }
+            prop.vel.x *= 0.9;
+            prop.vel.z *= 0.9;
+          }
+          if (Math.abs(prop.mesh.position.x) > 78) prop.vel.x *= -1;
+          if (Math.abs(prop.mesh.position.z) > 78) prop.vel.z *= -1;
+
+          // Prop hits NPC -> knock them down & deal damage!
+          const propSpeed = prop.vel.length();
+          if (propSpeed > 3.0) {
+            for (const npc of npcs) {
+              if (npc.dead || npc.grabbed) continue;
+              const npcCenter = npc.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+              if (prop.mesh.position.distanceTo(npcCenter) < 1.65) {
+                damageNPC(npc, 35, prop.vel.clone().multiplyScalar(0.5));
+                prop.vel.multiplyScalar(-0.4);
+              }
+            }
+          }
+        }
+      });
+
+      // Update Destructible / Grabbable House Pieces
+      housePieces.forEach((p) => {
+        if (p.grabbed) {
+          p.mesh.position.copy(currWorld);
+          return;
+        }
+        if (!p.broken) return;
+        if (p.mesh.position.y > p.halfH) {
+          p.vel.y -= 20 * dt;
+        }
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.angVel.x * dt;
+        p.mesh.rotation.y += p.angVel.y * dt;
+        p.mesh.rotation.z += p.angVel.z * dt;
+        if (p.mesh.position.y <= p.halfH) {
+          p.mesh.position.y = p.halfH;
+          p.vel.y = 0;
+          p.vel.x *= 0.88;
+          p.vel.z *= 0.88;
+          p.angVel.multiplyScalar(0.85);
+        }
+      });
+
+      // Update Thrown Stones (from Karakter inventory)
+      for (let i = thrownStones.length - 1; i >= 0; i--) {
+        const st = thrownStones[i];
+        st.life -= dt;
+        st.vel.y -= 18 * dt;
+        st.mesh.position.addScaledVector(st.vel, dt);
+        let removeStone = st.life <= 0 || st.mesh.position.y < 0.2;
+
+        // Check hit on VR Head
+        const vrHeadWorld = new THREE.Vector3();
+        vrHeadGroup.getWorldPosition(vrHeadWorld);
+        if (!removeStone && st.mesh.position.distanceTo(vrHeadWorld) < 1.5 * state.vrScale) {
+          state.vrHeadFlash = 0.35;
+          AudioFX.play(180, 0.16, 'square', 0.14, 90);
+          showToast('🪨 Taş VR kafasına isabet etti!');
+          removeStone = true;
+        }
+
+        // Check hit on NPCs
+        if (!removeStone) {
+          for (const npc of npcs) {
+            if (npc.dead) continue;
+            const npcCenter = npc.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+            if (st.mesh.position.distanceTo(npcCenter) < 1.3) {
+              damageNPC(npc, 34, st.vel.clone().multiplyScalar(0.35));
+              removeStone = true;
+              break;
+            }
+          }
+        }
+
+        if (removeStone) {
+          scene.remove(st.mesh);
+          thrownStones.splice(i, 1);
+        }
+      }
+
+      // VR Head flash feedback when hit by stone
+      if (state.vrHeadFlash > 0) {
+        state.vrHeadFlash = Math.max(0, state.vrHeadFlash - dt);
+        headMesh.material.emissive.setHex(0xef4444);
+        headMesh.material.emissiveIntensity = state.vrHeadFlash * 2.5;
+      } else {
+        headMesh.material.emissiveIntensity = 0;
+      }
+
+      // Camera Positioning (scales with vrScale)
+      if (state.role === 'vr') {
+        if (state.thirdPersonInVR) {
+          const camOffset = new THREE.Vector3(0, 5.5 * state.vrScale, 6.5 * state.vrScale).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.yaw);
+          camera.position.copy(state.vrPos).add(camOffset);
+          camera.lookAt(state.vrPos.x, state.vrPos.y + 3.2 * state.vrScale, state.vrPos.z);
+        } else {
+          camera.position.set(state.vrPos.x, state.vrPos.y + 4.4 * state.vrScale, state.vrPos.z);
+          const lookDir = new THREE.Vector3(
+            -Math.sin(state.yaw) * Math.cos(state.pitch),
+            Math.sin(state.pitch),
+            -Math.cos(state.yaw) * Math.cos(state.pitch)
+          );
+          camera.lookAt(camera.position.clone().add(lookDir));
+        }
+      } else {
+        const camOffset = new THREE.Vector3(
+          Math.sin(state.yaw) * 6.5 * Math.cos(state.pitch * 0.5),
+          2.6 - state.pitch * 3.5,
+          Math.cos(state.yaw) * 6.5 * Math.cos(state.pitch * 0.5)
+        );
+        camera.position.copy(state.charPos).add(camOffset);
+        camera.lookAt(state.charPos.x, state.charPos.y + 1.8, state.charPos.z);
+      }
+
+      // Sync with Render Multiplayer Room (~20Hz)
+      if (mp.connected && mp.ws && mp.ws.readyState === 1 && t - mp.lastSync > 0.05) {
+        mp.lastSync = t;
+        const pos = state.role === 'vr' ? state.vrPos : state.charPos;
+        mp.ws.send(JSON.stringify({
+          type: 'state_update',
+          state: {
+            role: state.role,
+            x: +pos.x.toFixed(2),
+            y: +pos.y.toFixed(2),
+            z: +pos.z.toFixed(2),
+            yaw: +state.yaw.toFixed(3),
+            pitch: +state.pitch.toFixed(3),
+            vrScale: +state.vrScale.toFixed(2),
+            rx: +rightHand.position.x.toFixed(2),
+            ry: +rightHand.position.y.toFixed(2),
+            rz: +rightHand.position.z.toFixed(2),
+            closed: state.handClosed,
+            crouch: state.charCrouch
+          }
+        }));
+      }
+
+      // Update Remote Players
+      mp.remotePlayers.forEach((rp) => {
+        const d = rp.data;
+        if (!d) return;
+        const isRVR = d.role === 'vr';
+        rp.rVR.visible = isRVR;
+        rp.rChar.visible = !isRVR;
+        if (isRVR) {
+          rp.rVR.position.set(d.x, d.y, d.z);
+          rp.rVR.rotation.y = d.yaw;
+          rp.rVR.scale.setScalar(d.vrScale || 1);
+          rp.rHead.rotation.x = (d.pitch || 0) * 0.6;
+          rp.rRight.position.set(d.rx, d.ry, d.rz);
+        } else {
+          rp.rChar.position.set(d.x, d.y, d.z);
+          rp.rChar.rotation.y = d.yaw;
+          rp.rChar.scale.y = d.crouch ? 0.62 : 1.0;
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      updateUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
