@@ -1,3 +1,4 @@
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const express = require('express');
@@ -6,7 +7,24 @@ const { WebSocketServer } = require('ws');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.use(express.static(__dirname));
 app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/', (_req, res) => {
+  const candidates = [
+    path.join(__dirname, 'vr_oyunu.html'),
+    path.join(__dirname, 'index.html'),
+    path.join(__dirname, 'public', 'vr_oyunu.html'),
+    path.join(__dirname, 'public', 'index.html')
+  ];
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      return res.sendFile(file);
+    }
+  }
+  const files = fs.readdirSync(__dirname);
+  res.status(404).send(`Oyun HTML dosyasi bulunamadi. Klasordeki dosyalar: ${files.join(', ')}`);
+});
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
